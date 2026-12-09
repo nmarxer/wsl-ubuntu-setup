@@ -89,13 +89,10 @@ Reset all: `rm ~/.wsl_ubuntu_setup_logs/.checkpoint`
 
 ## Development Rules
 
-- **NEVER**: Modify script without running `shellcheck wsl_ubuntu_setup.sh`
-- **ALWAYS**: Test changes with `bats tests/` before committing
-- **ALWAYS**: Keep script idempotent (use checkpoint system)
-- **ALWAYS**: Use `retry_download()` for network operations
-- **ALWAYS**: Use temp directories for downloads (mktemp -d)
-- **BEFORE COMMIT**: Verify all functions have proper error handling
-- **STYLE**: Use `print_success`, `print_error`, `print_warning`, `print_info` for output
+- Run `shellcheck wsl_ubuntu_setup.sh` and `bats tests/` before committing.
+- Keep the script idempotent: each step is guarded by its checkpoint, so a rerun resumes instead of redoing work.
+- Download with `retry_download()` (retries with backoff) into a `mktemp -d` directory, so a failed fetch leaves nothing behind.
+- Use `print_success`, `print_error`, `print_warning`, `print_info` for output
 
 ## Helper Functions
 
