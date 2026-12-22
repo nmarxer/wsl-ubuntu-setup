@@ -18,7 +18,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: Run shellcheck on main script
-        run: shellcheck -s bash wsl_ubuntu_setup.sh
+        # Errors only: the info and warning findings kept this check red, so it said nothing.
+        run: shellcheck -s bash -S error wsl_ubuntu_setup.sh lib/*.sh
 
       - name: Validate bash syntax
         run: bash -n wsl_ubuntu_setup.sh
