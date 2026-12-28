@@ -1904,6 +1904,11 @@ ssh_validate() {
 ################################################################################
 
 clone_repos() {
+    if [[ "$REPO_LIST" == *$'\n'* || "$REPO_LIST" == *$'\r'* ]]; then
+        print_error "REPO_LIST must be a single line of comma-separated entries"
+        return 1
+    fi
+
     if is_completed "clone_repos"; then
         print_info "Repositories already cloned, skipping"
         return 0
@@ -1937,8 +1942,9 @@ clone_repos() {
     # Counter for statistics
     local cloned=0
     local updated=0
+    local conflicts=0
     local failed=0
-    local repo_name repo_url repo_path
+    local repo_name repo_url repo_path reason
 
     # Parse and process each repository
     IFS=',' read -ra repos <<< "$repo_list"
@@ -1963,13 +1969,32 @@ clone_repos() {
 
         # Expand ~ to home directory
         repo_path="${repo_path/#\~/$HOME}"
+        while [[ "$repo_path" != / && "$repo_path" == */ ]]; do
+            repo_path=${repo_path%/}
+        done
 
         print_info "Processing: $repo_name"
 
-        # Case 1: Repository already cloned with .git directory
+        reason=""
+        if [ -L "$repo_path" ] || [ -L "$repo_path/.git" ]; then
+            reason="destination or .git is a symbolic link"
+        elif [ -f "$repo_path/.git" ]; then
+            reason=".git is a file"
+        elif [ -e "$repo_path" ] && [ ! -d "$repo_path" ]; then
+            reason="destination is not a directory"
+        elif [ -d "$repo_path" ] && [ ! -d "$repo_path/.git" ] &&
+             [ -n "$(find "$repo_path" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+            reason="destination is not empty"
+        fi
+        if [ -n "$reason" ]; then
+            print_warning "Skipping $repo_name at $repo_path: $reason. Existing files preserved."
+            conflicts=$((conflicts + 1))
+            continue
+        fi
+
         if [ -d "$repo_path/.git" ]; then
             print_info "  → Existing repository detected, updating..."
-            if cd "$repo_path" && git fetch --all --prune && git pull --rebase; then
+            if git -C "$repo_path" fetch --all --prune && git -C "$repo_path" pull --rebase; then
                 print_success "  → $repo_name updated"
                 updated=$((updated + 1))
             else
@@ -1979,14 +2004,12 @@ clone_repos() {
                 failed=$((failed + 1))
             fi
         else
-            # Git refuses to overwrite a non-empty directory.
             print_info "  → New clone..."
             if git clone -- "$repo_url" "$repo_path" &>> "$LOG_FILE"; then
                 print_success "  → $repo_name cloned (new)"
                 cloned=$((cloned + 1))
             else
                 print_error "  → Failed to clone $repo_name from $repo_url to $repo_path"
-                print_error "  → Check: SSH keys with 'ssh -T git@github.com' or network connectivity"
                 print_info "  → Clone log: $LOG_FILE"
                 log "ERROR" "Git clone failed for $repo_name: $repo_url -> $repo_path"
                 failed=$((failed + 1))
@@ -1999,17 +2022,19 @@ clone_repos() {
     print_info "Cloning summary:"
     [ $cloned -gt 0 ] && print_success "  - Cloned (new): $cloned"
     [ $updated -gt 0 ] && print_success "  - Updated: $updated"
+    [ $conflicts -gt 0 ] && print_warning "  - Skipped due to destination conflicts: $conflicts"
     [ $failed -gt 0 ] && print_error "  - Failed: $failed"
 
-    if [ $failed -eq 0 ]; then
-        mark_completed "clone_repos"
-        return 0
-    else
+    if [ $failed -gt 0 ]; then
         print_warning "Some repositories failed. Check the errors above."
         print_info "Re-run the script to retry failed clones"
-        # Do NOT mark as completed - allow retry on next run
         return 1
     fi
+    if [ $conflicts -gt 0 ]; then
+        print_warning "Cloning incomplete. Resolve the destination conflicts and rerun --full."
+        return 2
+    fi
+    mark_completed "clone_repos"
 }
 
 ################################################################################
@@ -2226,7 +2251,11 @@ final_setup() {
 
     # Create project directories IN WSL FILESYSTEM (NOT /mnt/c)
     mkdir -p ~/projects/{personal,work,experiments}
-    mkdir -p ~/thoughts
+    if [ -L ~/thoughts ] || { [ -e ~/thoughts ] && [ ! -d ~/thoughts ]; }; then
+        print_warning "Preserving existing file or link at $HOME/thoughts"
+    else
+        mkdir -p ~/thoughts
+    fi
     mkdir -p ~/scripts/{tampermonkey,powershell,ansible}
 
     print_success "Project structure created in WSL filesystem"
@@ -2770,11 +2799,15 @@ full_install() {
     install_tmux_config
     ssh_validate
     configure_ssh_gpg
-    clone_repos
+    local clone_status=0
+    clone_repos || clone_status=$?
+    if [ "$clone_status" -ne 0 ] && [ "$clone_status" -ne 2 ]; then
+        return "$clone_status"
+    fi
     final_setup
     show_windows_integration_guide
 
-    finish_installation
+    finish_installation "$clone_status"
 }
 
 interactive_install() {
@@ -2906,7 +2939,9 @@ finish_installation() {
     fi
 
     print_header "Installation Summary"
-    if [ -n "$warning" ]; then
+    if [ "${1:-0}" -eq 2 ]; then
+        print_warning "Partial installation. Repository cloning incomplete due to destination conflicts. ${warning:-BATS tests passed}"
+    elif [ -n "$warning" ]; then
         print_warning "WSL configuration complete. $warning"
     else
         print_success "WSL configuration complete. BATS tests passed"

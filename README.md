@@ -149,6 +149,8 @@ export SKIP_GPG_SETUP=1       # Skip GPG key setup
 export DOCKER_CHOICE=1        # 1=Docker Desktop, 2=Docker CE, 3=Skip
 ```
 
+Use one line for `REPO_LIST`. Separate entries with commas. The full installation rejects line breaks before it processes any entry.
+
 ## Post-Install Checklist
 
 After installation completes:
@@ -275,6 +277,25 @@ The script uses a checkpoint system. Running it multiple times is safe:
 - Failed steps can be retried
 - Checkpoints stored in `~/.wsl_ubuntu_setup_logs/.checkpoint`
 
+### Repository destination conflicts
+
+The full installation creates `~/.config/ohmyposh` before it tries to clone the default repositories.
+If `~/.config` already contains files and has no `.git` directory, the script preserves it and skips that clone.
+It also skips a destination that is a file or symbolic link, or whose `.git` is a file or symbolic link.
+
+The script reports each conflict, continues the final steps and leaves the `clone_repos` checkpoint unset.
+If verification passes, the installation summary reports a partial installation and the BATS result.
+A Git clone or update failure still stops the full installation before the final steps, even if another destination has a conflict.
+
+Keep the existing files. Set `REPO_LIST` to use suitable destinations for all required repositories, then rerun `./wsl_ubuntu_setup.sh --full`.
+The script retries the repository list until it records the checkpoint.
+
+### Cached libraries
+
+A checkout uses its local `lib/` directory. Without that directory, `--full` downloads missing modules and reuses existing files in `~/.wsl_ubuntu_setup_libs/`.
+Downloading a new main script alone does not update a cached `core.sh`. An older validator can still reject valid repository entries.
+Use a checkout with the matching libraries to run this version.
+
 ### Force Reinstall of a Component
 
 ```bash
@@ -331,7 +352,9 @@ sed -i '/python_env/d' ~/.wsl_ubuntu_setup_logs/.checkpoint
 
 ## Testing
 
-After installation, the summary reports whether BATS passed, failed or was skipped.
+If an essential check fails, `verify_installation` prints the verification summary and returns 1.
+The script stops before BATS and the installation summary. It keeps checkpoints already written.
+If verification passes, the installation summary reports whether BATS passed, failed or was skipped.
 A failure or a skipped suite produces a warning and does not change the installation exit status.
 Run `./wsl_ubuntu_setup.sh --test` from a checkout to get the BATS exit status.
 This command fails if BATS or the tests directory is missing.
