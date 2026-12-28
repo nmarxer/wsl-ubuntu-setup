@@ -2,33 +2,11 @@
 # BATS tests for wsl_ubuntu_setup.sh helper functions
 # Run with: bats tests/
 
-# Setup - source only the helper functions we need to test
 setup() {
-    # Create temp directory for test artifacts
     export TEST_TMPDIR="$(mktemp -d)"
-    export LOG_DIR="$TEST_TMPDIR"
     export LOG_FILE="$TEST_TMPDIR/test.log"
     export CHECKPOINT_FILE="$TEST_TMPDIR/.checkpoint"
-
-    # Create log file
-    touch "$LOG_FILE"
-
-    # Source helper functions (extract from main script)
-    # We define them inline to avoid sourcing the full script with set -e
-
-    command_exists() {
-        command -v "$1" &> /dev/null
-    }
-
-    is_completed() {
-        local section=$1
-        [ -f "$CHECKPOINT_FILE" ] && grep -q "^$section$" "$CHECKPOINT_FILE"
-    }
-
-    mark_completed() {
-        local section=$1
-        echo "$section" >> "$CHECKPOINT_FILE"
-    }
+    source "$BATS_TEST_DIRNAME/../lib/core.sh"
 }
 
 teardown() {
@@ -152,55 +130,7 @@ setup_dotfile_helper() {
     export SCRIPT_DIR="$TEST_TMPDIR/repo"
     mkdir -p "$SCRIPT_DIR/dotfiles"
 
-    # Mock print functions
-    print_success() { echo "SUCCESS: $1"; }
-    print_error() { echo "ERROR: $1"; }
-    print_info() { echo "INFO: $1"; }
-
-    # Define the copy_or_download_dotfile function
-    copy_or_download_dotfile() {
-        local src_name="$1"
-        local dst_path="$2"
-        shift 2
-
-        local force=false
-        local chmod_mode=""
-        while [[ $# -gt 0 ]]; do
-            case "$1" in
-                --force) force=true; shift ;;
-                --chmod) chmod_mode="$2"; shift 2 ;;
-                *) shift ;;
-            esac
-        done
-
-        local dotfiles_dir="$SCRIPT_DIR/dotfiles"
-        local github_base="https://raw.githubusercontent.com/nmarxer/wsl-ubuntu-setup/main/dotfiles"
-        local local_src="$dotfiles_dir/$src_name"
-        local github_url="$github_base/$src_name"
-
-        if [ -f "$dst_path" ] && [ "$force" = false ]; then
-            print_info "$dst_path already exists, skipping"
-            return 0
-        fi
-
-        local dst_dir
-        dst_dir=$(dirname "$dst_path")
-        [ -d "$dst_dir" ] || mkdir -p "$dst_dir"
-
-        if [ -f "$local_src" ]; then
-            cp "$local_src" "$dst_path"
-            [ -n "$chmod_mode" ] && chmod "$chmod_mode" "$dst_path"
-            print_success "$(basename "$dst_path") installed from repo"
-            return 0
-        elif curl -fsSL "$github_url" -o "$dst_path" 2>/dev/null; then
-            [ -n "$chmod_mode" ] && chmod "$chmod_mode" "$dst_path"
-            print_success "$(basename "$dst_path") downloaded from GitHub"
-            return 0
-        else
-            print_error "Could not install $(basename "$dst_path") (local not found, download failed)"
-            return 1
-        fi
-    }
+    curl() { return 7; }
 }
 
 @test "copy_or_download_dotfile uses local file when available" {
@@ -274,10 +204,7 @@ setup_dotfile_helper() {
 @test "copy_or_download_dotfile fails gracefully when file not found locally and no network" {
     setup_dotfile_helper
 
-    # No local file, and curl will fail for non-existent GitHub file
     run copy_or_download_dotfile "nonexistent.conf" "$TEST_TMPDIR/dest/nonexistent.conf"
-
-    # Should fail (curl will fail for non-existent file)
     [ "$status" -eq 1 ]
     [[ "$output" == *"Could not install"* ]]
 }

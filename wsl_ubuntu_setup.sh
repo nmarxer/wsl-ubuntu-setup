@@ -534,31 +534,6 @@ install_bats_helpers() {
     mark_completed "bats_helpers"
 }
 
-# Run BATS tests after installation
-run_post_install_tests() {
-    print_header "Running Post-Installation Tests"
-
-    if ! command_exists bats; then
-        print_warning "BATS not installed - skipping tests"
-        return 0
-    fi
-
-    local script_dir
-    script_dir="$(cd "$(dirname "$0")" && pwd)"
-
-    if [ ! -d "$script_dir/tests" ]; then
-        print_warning "Tests directory not found - skipping tests"
-        return 0
-    fi
-
-    print_info "Running BATS test suite..."
-    if bats "$script_dir/tests/"; then
-        print_success "All tests passed!"
-    else
-        print_warning "Some tests failed - review output above"
-    fi
-}
-
 ################################################################################
 # NERD FONT INSTALLATION
 ################################################################################
@@ -1962,8 +1937,8 @@ clone_repos() {
     # Counter for statistics
     local cloned=0
     local updated=0
-    local fixed=0
     local failed=0
+    local repo_name repo_url repo_path
 
     # Parse and process each repository
     IFS=',' read -ra repos <<< "$repo_list"
@@ -1976,14 +1951,18 @@ clone_repos() {
             continue
         fi
 
-        # Parse "name:url:path" format
-        IFS=':' read -r repo_name repo_url repo_path <<< "$repo_entry"
+        # Split at the outer colons. SSH and HTTPS URLs contain colons.
+        if [[ ! "$repo_entry" =~ ^([^:]+):(.+):([^:]+)$ ]]; then
+            print_warning "Skipping invalid repository entry (expected name:url:path)"
+            failed=$((failed + 1))
+            continue
+        fi
+        repo_name=${BASH_REMATCH[1]}
+        repo_url=${BASH_REMATCH[2]}
+        repo_path=${BASH_REMATCH[3]}
 
         # Expand ~ to home directory
         repo_path="${repo_path/#\~/$HOME}"
-
-        # Skip empty entries
-        [ -z "$repo_name" ] && continue
 
         print_info "Processing: $repo_name"
 
@@ -1999,28 +1978,10 @@ clone_repos() {
                 log "ERROR" "Git update failed for $repo_name at $repo_path"
                 failed=$((failed + 1))
             fi
-        # Case 2: Directory exists but no .git (corrupted or incomplete clone)
-        elif [ -d "$repo_path" ]; then
-            # Safety check: ensure repo_path is valid and not a critical directory
-            if [ -z "$repo_path" ] || [[ "$repo_path" == "/" ]] || [[ "$repo_path" == "$HOME" ]] || [[ "$repo_path" == "/home" ]]; then
-                print_error "  → Invalid repo path: $repo_path - skipping for safety"
-                failed=$((failed + 1))
-                continue
-            fi
-            print_warning "  → Existing folder without .git detected, removing and re-cloning..."
-            if rm -rf "$repo_path" && git clone "$repo_url" "$repo_path" &>> "$LOG_FILE"; then
-                print_success "  → $repo_name cloned (from corrupted state)"
-                fixed=$((fixed + 1))
-            else
-                print_error "  → Failed to clone $repo_name from $repo_url to $repo_path"
-                print_error "  → Check: SSH keys with 'ssh -T git@github.com' or network connectivity"
-                log "ERROR" "Git clone failed for $repo_name: $repo_url -> $repo_path"
-                failed=$((failed + 1))
-            fi
-        # Case 3: Fresh clone
         else
+            # Git refuses to overwrite a non-empty directory.
             print_info "  → New clone..."
-            if git clone "$repo_url" "$repo_path" &>> "$LOG_FILE"; then
+            if git clone -- "$repo_url" "$repo_path" &>> "$LOG_FILE"; then
                 print_success "  → $repo_name cloned (new)"
                 cloned=$((cloned + 1))
             else
@@ -2038,7 +1999,6 @@ clone_repos() {
     print_info "Cloning summary:"
     [ $cloned -gt 0 ] && print_success "  - Cloned (new): $cloned"
     [ $updated -gt 0 ] && print_success "  - Updated: $updated"
-    [ $fixed -gt 0 ] && print_warning "  - Repaired: $fixed"
     [ $failed -gt 0 ] && print_error "  - Failed: $failed"
 
     if [ $failed -eq 0 ]; then
@@ -2814,12 +2774,7 @@ full_install() {
     final_setup
     show_windows_integration_guide
 
-    # Verify installation
-    echo ""
-    verify_installation
-    run_post_install_tests
-
-    show_completion_message
+    finish_installation
 }
 
 interactive_install() {
@@ -2853,12 +2808,7 @@ interactive_install() {
     ask_yes_no "Final configuration?" y && final_setup
     ask_yes_no "Show Windows integration guide?" y && show_windows_integration_guide
 
-    # Verify installation
-    echo ""
-    verify_installation
-    run_post_install_tests
-
-    show_completion_message
+    finish_installation
 }
 
 resume_install() {
@@ -2919,12 +2869,7 @@ orchestrated_install() {
     final_setup
     show_windows_integration_guide
 
-    # Verify installation
-    echo ""
-    verify_installation
-    run_post_install_tests
-
-    show_completion_message
+    finish_installation
 }
 
 show_log() {
@@ -2946,10 +2891,26 @@ reset_checkpoints() {
     show_menu
 }
 
-show_completion_message() {
-    print_header "Installation Complete"
+finish_installation() {
+    echo ""
+    verify_installation
 
-    print_success "WSL configuration complete!"
+    local warning=""
+    print_header "Running Post-Installation Tests"
+    if ! command_exists bats; then
+        warning="BATS tests skipped: BATS not installed"
+    elif [ ! -d "$SCRIPT_DIR/tests" ]; then
+        warning="BATS tests skipped: tests directory not found"
+    else
+        bats "$SCRIPT_DIR/tests/" || warning="BATS tests failed (exit $?) - review output above"
+    fi
+
+    print_header "Installation Summary"
+    if [ -n "$warning" ]; then
+        print_warning "WSL configuration complete. $warning"
+    else
+        print_success "WSL configuration complete. BATS tests passed"
+    fi
     echo ""
     print_info "Next steps:"
     echo "  1. Restart WSL session: exit then relaunch"
@@ -3055,9 +3016,8 @@ main() {
     fi
 }
 
-# Execute main
-main "$@"
-
-# Explicit success exit
-log "INFO" "Script completed successfully"
-exit 0
+if [[ -z "${BASH_SOURCE[0]}" || "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+    log "INFO" "Script completed"
+    exit 0
+fi

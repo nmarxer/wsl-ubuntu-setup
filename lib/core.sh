@@ -131,8 +131,8 @@ validate_repo_entry() {
         return 1
     fi
 
-    # Reject entries with newlines or null bytes
-    if [[ "$entry" == *$'\n'* ]] || [[ "$entry" == *$'\0'* ]]; then
+    # Bash strings cannot contain NUL. A pattern with $'\0' matches every entry.
+    if [[ "$entry" == *[[:cntrl:]]* ]]; then
         print_error "Invalid repo entry (contains control characters)"
         log "SECURITY" "Blocked repo entry with control characters"
         return 1
@@ -149,6 +149,12 @@ validate_user_input() {
     # Reject empty values for required fields
     if [ -z "$var_value" ]; then
         print_error "$var_name cannot be empty"
+        return 1
+    fi
+
+    if [[ "$var_value" == *[[:cntrl:]]* ]]; then
+        print_error "$var_name contains control characters"
+        log "SECURITY" "Blocked $var_name with control characters"
         return 1
     fi
 

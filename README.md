@@ -101,6 +101,7 @@ wsl --install -d Ubuntu-24.04
 | `./wsl_ubuntu_setup.sh` | Interactive menu with options |
 | `./wsl_ubuntu_setup.sh --check` | Verify WSL prerequisites only |
 | `./wsl_ubuntu_setup.sh --verify` | Verify installation health |
+| `./wsl_ubuntu_setup.sh --test` | Run BATS from a checkout and return its exit status |
 | `./wsl_ubuntu_setup.sh --help` | Show all options |
 
 ### Interactive Menu Options
@@ -180,6 +181,8 @@ wsl-ubuntu-setup/
 ├── tests/                           # BATS test suite
 │   ├── test_helpers.bats
 │   ├── test_dotfiles.bats
+│   ├── test_integration.bats
+│   ├── test_setup.bats
 │   └── test_security.bats
 ├── .github/workflows/
 │   └── test.yml                     # CI pipeline
@@ -328,6 +331,11 @@ sed -i '/python_env/d' ~/.wsl_ubuntu_setup_logs/.checkpoint
 
 ## Testing
 
+After installation, the summary reports whether BATS passed, failed or was skipped.
+A failure or a skipped suite produces a warning and does not change the installation exit status.
+Run `./wsl_ubuntu_setup.sh --test` from a checkout to get the BATS exit status.
+This command fails if BATS or the tests directory is missing.
+
 ```bash
 # Install BATS (if not installed)
 git clone https://github.com/bats-core/bats-core.git
@@ -337,8 +345,11 @@ cd ..
 # Run tests
 bats tests/
 
-# Run shellcheck
-shellcheck wsl_ubuntu_setup.sh
+# Match the CI check (errors only)
+shellcheck -s bash -S error wsl_ubuntu_setup.sh lib/*.sh
+
+# Review warnings and other findings locally
+shellcheck -s bash wsl_ubuntu_setup.sh lib/*.sh
 ```
 
 ## Contributing
@@ -346,7 +357,7 @@ shellcheck wsl_ubuntu_setup.sh
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/my-feature`
 3. Make changes
-4. Run shellcheck: `shellcheck wsl_ubuntu_setup.sh`
+4. Run the CI ShellCheck command: `shellcheck -s bash -S error wsl_ubuntu_setup.sh lib/*.sh`
 5. Run tests: `bats tests/`
 6. Commit: `git commit -m "feat: add my feature"`
 7. Push: `git push origin feature/my-feature`

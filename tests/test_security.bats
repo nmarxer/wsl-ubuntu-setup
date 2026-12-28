@@ -6,17 +6,13 @@ setup() {
     export SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
     export TEST_TMPDIR="$(mktemp -d)"
 
-    # Define secure_download_run for testing (simplified version)
-    secure_download_run() {
-        local url="$1"
+    export LOG_FILE="$TEST_TMPDIR/test.log"
+    export TMPDIR="$TEST_TMPDIR"
+    source "$SCRIPT_DIR/lib/core.sh"
 
-        # Validate HTTPS
-        if [[ ! "$url" =~ ^https:// ]]; then
-            echo "Security: Only HTTPS URLs allowed: $url" >&2
-            return 1
-        fi
-
-        return 0  # In real function, would download and execute
+    curl() {
+        printf '%s\n' "$@" > "$TEST_TMPDIR/curl.args"
+        printf 'local fixture\n' > "${!#}"
     }
 }
 
@@ -29,29 +25,35 @@ teardown() {
 # =============================================================================
 
 @test "secure_download_run accepts HTTPS URLs" {
-    run secure_download_run "https://example.com/script.sh"
+    run secure_download_run "https://example.com/script.sh" cat
     [ "$status" -eq 0 ]
+    [ "$output" = "local fixture" ]
+    grep -Fxq "https://example.com/script.sh" "$TEST_TMPDIR/curl.args"
 }
 
 @test "secure_download_run rejects HTTP URLs" {
     run secure_download_run "http://example.com/script.sh"
     [ "$status" -eq 1 ]
+    [ ! -e "$TEST_TMPDIR/curl.args" ]
     [[ "$output" == *"Only HTTPS URLs allowed"* ]]
 }
 
 @test "secure_download_run rejects FTP URLs" {
     run secure_download_run "ftp://example.com/script.sh"
     [ "$status" -eq 1 ]
+    [ ! -e "$TEST_TMPDIR/curl.args" ]
 }
 
 @test "secure_download_run rejects file:// URLs" {
     run secure_download_run "file:///etc/passwd"
     [ "$status" -eq 1 ]
+    [ ! -e "$TEST_TMPDIR/curl.args" ]
 }
 
 @test "secure_download_run rejects URLs without protocol" {
     run secure_download_run "example.com/script.sh"
     [ "$status" -eq 1 ]
+    [ ! -e "$TEST_TMPDIR/curl.args" ]
 }
 
 # =============================================================================

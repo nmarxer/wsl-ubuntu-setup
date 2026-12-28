@@ -3,96 +3,12 @@
 # Tests security validation functions and checkpoint system integration
 # Run with: bats tests/test_integration.bats
 
-# Setup - source validation functions from the main script
 setup() {
-    export SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
+    export SCRIPT_DIR="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
     export TEST_TMPDIR="$(mktemp -d)"
-    export LOG_DIR="$TEST_TMPDIR"
     export LOG_FILE="$TEST_TMPDIR/test.log"
     export CHECKPOINT_FILE="$TEST_TMPDIR/.checkpoint"
-
-    touch "$LOG_FILE"
-
-    # Source validation functions (extracted from main script)
-    # These are the security-critical functions we need to test
-
-    log() {
-        local level="$1"
-        local message="$2"
-        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $message" >> "$LOG_FILE"
-    }
-
-    print_error() {
-        echo "ERROR: $1"
-    }
-
-    print_warning() {
-        echo "WARNING: $1"
-    }
-
-    # validate_repo_entry - prevents command injection in REPO_LIST
-    validate_repo_entry() {
-        local entry="$1"
-        if [ -z "$entry" ]; then
-            print_error "Empty repository entry"
-            return 1
-        fi
-        if [[ "$entry" =~ [\$\`\|\;\&\>\<\(\)\{\}] ]]; then
-            print_error "Invalid repo entry (contains shell metacharacters): $entry"
-            log "SECURITY" "Blocked repo entry with shell metacharacters: $entry"
-            return 1
-        fi
-        if [[ "$entry" == *".."* ]]; then
-            print_error "Invalid repo entry (path traversal detected): $entry"
-            log "SECURITY" "Blocked repo entry with path traversal: $entry"
-            return 1
-        fi
-        return 0
-    }
-
-    # validate_user_input - sanitizes USER_FULLNAME/EMAIL
-    validate_user_input() {
-        local var_name="$1"
-        local var_value="$2"
-        if [ -z "$var_value" ]; then
-            print_error "$var_name cannot be empty"
-            return 1
-        fi
-        # Use glob patterns for reliable metacharacter detection
-        if [[ "$var_value" == *'$'* ]] || [[ "$var_value" == *'`'* ]] || \
-           [[ "$var_value" == *'|'* ]] || [[ "$var_value" == *';'* ]] || \
-           [[ "$var_value" == *'&'* ]] || [[ "$var_value" == *'>'* ]] || \
-           [[ "$var_value" == *'<'* ]] || [[ "$var_value" == *'('* ]] || \
-           [[ "$var_value" == *')'* ]] || [[ "$var_value" == *'['* ]] || \
-           [[ "$var_value" == *']'* ]] || [[ "$var_value" == *'{'* ]] || \
-           [[ "$var_value" == *'}'* ]] || [[ "$var_value" == *'\'* ]]; then
-            print_error "$var_name contains invalid characters (shell metacharacters not allowed)"
-            log "SECURITY" "Blocked $var_name with shell metacharacters"
-            return 1
-        fi
-        if [[ "$var_name" == *"EMAIL"* ]]; then
-            if [[ ! "$var_value" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
-                print_error "$var_name is not a valid email address: $var_value"
-                return 1
-            fi
-        fi
-        if [ ${#var_value} -gt 256 ]; then
-            print_error "$var_name exceeds maximum length (256 characters)"
-            return 1
-        fi
-        return 0
-    }
-
-    # Checkpoint functions
-    is_completed() {
-        local section=$1
-        [ -f "$CHECKPOINT_FILE" ] && grep -q "^$section$" "$CHECKPOINT_FILE"
-    }
-
-    mark_completed() {
-        local section=$1
-        echo "$section" >> "$CHECKPOINT_FILE"
-    }
+    source "$SCRIPT_DIR/lib/core.sh"
 }
 
 teardown() {
@@ -141,6 +57,12 @@ teardown() {
 @test "validate_repo_entry rejects path traversal .." {
     run validate_repo_entry "test:git@github.com:user/repo.git:../../etc/passwd"
     [ "$status" -eq 1 ]
+}
+
+@test "validate_repo_entry rejects newlines" {
+    run validate_repo_entry $'myrepo:git@github.com:user/repo.git:~/projects/\nrepo'
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"control characters"* ]]
 }
 
 @test "validate_repo_entry logs security events" {
@@ -292,8 +214,8 @@ teardown() {
 
 @test "validate_user_input rejects newline injection" {
     run validate_user_input "USER_FULLNAME" $'John\nDoe'
-    # Should pass as newlines aren't in our blocked list but let's verify behavior
-    [ "$status" -eq 0 ] || [ "$status" -eq 1 ]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"control characters"* ]]
 }
 
 # =============================================================================
