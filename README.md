@@ -57,7 +57,7 @@ USER_FULLNAME="Your Name" USER_EMAIL="you@example.com" ./wsl_ubuntu_setup.sh --f
 | **Shell** | Zsh, Oh My Posh (Catppuccin theme), zsh-autosuggestions, zsh-syntax-highlighting |
 | **CLI Tools** | eza, bat, fd, ripgrep, fzf, zoxide, btop, ncdu, tldr, lazygit, lazydocker, atuin, delta |
 | **Languages** | Python (pyenv + Poetry + uv), Node.js (nvm + pnpm + Bun), Go, Rust, PowerShell 7 |
-| **Containers** | Docker Desktop integration, kubectl, helm, k9s |
+| **Containers** | Docker CE, kubectl, helm, k9s |
 | **Dev Tools** | Git (GPG signing), GitHub CLI, GitLab CLI, Claude Code, tmux (TPM) |
 | **Security** | SSH keys (ed25519), GPG keys, nftables firewall |
 | **Testing** | SIPp, k6, vegeta |
@@ -146,7 +146,7 @@ export REPO_LIST="project1:git@github.com:user/repo.git:~/projects/repo"
 # Optional: Skip specific steps
 export SKIP_SSH_VALIDATE=1    # Skip SSH key validation
 export SKIP_GPG_SETUP=1       # Skip GPG key setup
-export DOCKER_CHOICE=1        # 1=Docker Desktop, 2=Docker CE, 3=Skip
+export DOCKER_CHOICE=1        # 1=Docker CE, 2=Skip
 ```
 
 Use one line for `REPO_LIST`. Separate entries with commas. The full installation rejects line breaks before it processes any entry.
@@ -162,7 +162,6 @@ After installation completes:
 - [ ] **Authenticate Tailscale**: Run `sudo tailscale up` (WSL) and `tailscale up` (Windows)
 - [ ] **Install tmux plugins**: Start tmux, press `Ctrl+B` then `I`
 - [ ] **VS Code**: Install "Remote - WSL" extension
-- [ ] **Docker Desktop**: Enable WSL integration in Docker Desktop settings
 
 ## Directory Structure
 
