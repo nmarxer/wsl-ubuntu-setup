@@ -12,7 +12,6 @@ Complete walkthrough of what happens during a fresh `./wsl_ubuntu_setup.sh --ful
 | WSL2 enabled | `wsl --install` in PowerShell (Admin) |
 | Ubuntu 22.04 or 24.04 | `wsl --install -d Ubuntu-24.04` |
 | Windows Terminal | Microsoft Store |
-| Docker Desktop (optional) | [docker.com](https://www.docker.com/products/docker-desktop/) |
 
 ### Verify WSL2 is Ready
 
@@ -77,7 +76,7 @@ wsl --list --verbose
 
 | Step | Checkpoint | What Happens |
 |------|------------|--------------|
-| 7.1 | `containers` | Prompts for Docker Desktop (recommended) or Docker CE native |
+| 7.1 | `containers` | Prompts for Docker CE native (recommended) or a skip |
 | 7.2 | `k8s_tools` | Installs kubectl (architecture-aware), Helm, adds bitnami repo |
 
 ### Phase 8: Development Tools (5-8 min)
@@ -126,7 +125,6 @@ wsl --list --verbose
 |------|--------------|
 | Install WSL2 | PowerShell (Admin): `wsl --install -d Ubuntu-24.04` |
 | Windows Terminal | Microsoft Store → Windows Terminal |
-| Docker Desktop | Download from docker.com, enable WSL2 integration |
 
 ### During Script (Interactive Prompts)
 
@@ -134,7 +132,7 @@ wsl --list --verbose
 |--------|------|---------|
 | Sudo password | Start | Required for apt/system changes |
 | WSL restart | After systemd enable | Script pauses, run `wsl --shutdown`, restart |
-| Docker choice | Phase 7 | 1=Docker Desktop, 2=Docker CE, 3=Skip |
+| Docker choice | Phase 7 | 1=Docker CE, 2=Skip |
 | SSH key registration | Phase 9 | Must manually add to GitHub/GitLab web UI |
 
 ### After Script Completes
@@ -148,7 +146,6 @@ wsl --list --verbose
 | **Tailscale auth** | `sudo tailscale up` (WSL), `tailscale up` (Windows) | Connect to Tailscale network |
 | **Install tmux plugins** | Start tmux, press `Ctrl+B` then `I` | Installs TPM plugins |
 | **VS Code extension** | Install "Remote - WSL" extension | Open WSL projects in VS Code |
-| **Docker Desktop** | Enable WSL integration in Docker Desktop settings | Docker commands work in WSL |
 
 ---
 
@@ -164,7 +161,7 @@ wsl --list --verbose
 | `REPO_LIST` | Repos to clone | .claude,.config,thoughts |
 | `SKIP_SSH_VALIDATE` | Skip SSH validation | 0 |
 | `SKIP_GPG_SETUP` | Skip GPG setup | 0 |
-| `DOCKER_CHOICE` | Docker option (1/2/3) | (interactive prompt) |
+| `DOCKER_CHOICE` | Docker option (1/2) | (interactive prompt) |
 | `COMPANY_GITLAB` | Corporate GitLab URL | - |
 | `COMPANY_JUMPHOST` | SSH jumphost config | - |
 

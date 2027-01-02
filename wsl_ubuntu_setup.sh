@@ -1408,9 +1408,9 @@ configure_containers() {
         return 0
     fi
 
-    # Check if Docker is already available (Docker Desktop integration)
+    # Check if Docker is already available
     if command_exists docker; then
-        print_success "Docker already available (Docker Desktop detected)"
+        print_success "Docker already available"
         docker --version 2>/dev/null || true
         mark_completed "containers"
         return 0
@@ -1419,42 +1419,30 @@ configure_containers() {
     print_header "Container Engines Configuration"
 
     # Support non-interactive mode via DOCKER_CHOICE env var
-    # Default to 1 (Docker Desktop) if not set and non-interactive
+    # Default to 1 (Docker CE) if not set and non-interactive
     local docker_choice="${DOCKER_CHOICE:-}"
 
     if [ -z "$docker_choice" ]; then
         echo ""
         echo "Docker configuration options:"
         echo ""
-        echo "1) Docker Desktop for Windows (RECOMMENDED)"
-        echo "   - Graphical interface"
-        echo "   - Automatic WSL2 integration"
-        echo "   - Simplified management"
-        echo ""
-        echo "2) Docker CE native in WSL"
-        echo "   - Command line only"
+        echo "1) Docker CE native in WSL (RECOMMENDED)"
         echo "   - Requires systemd enabled"
-        echo "   - More control"
         echo ""
-        echo "3) Skip (install manually later)"
+        echo "2) Skip (install manually later)"
         echo ""
 
         # Check if running non-interactively
         if [ ! -t 0 ]; then
             docker_choice="1"
-            print_info "Non-interactive mode: Docker Desktop selected by default"
+            print_info "Non-interactive mode: Docker CE selected by default"
         else
-            read -p "Choice [1/2/3]: " docker_choice
+            read -p "Choice [1/2]: " docker_choice
         fi
     fi
 
     case $docker_choice in
         1)
-            print_info "Docker Desktop must be installed on Windows"
-            print_info "Download: https://www.docker.com/products/docker-desktop/"
-            print_info "Enable WSL2 integration in Docker Desktop Settings"
-            ;;
-        2)
             if [ "$HAS_SYSTEMD" != "true" ]; then
                 print_error "Docker CE requires systemd enabled"
                 print_info "Enable systemd first, then re-run the script"
@@ -1490,7 +1478,7 @@ configure_containers() {
             print_success "Docker CE installed"
             print_warning "Session restart required for docker group"
             ;;
-        3)
+        2)
             print_info "Docker installation skipped"
             ;;
     esac
